@@ -46,7 +46,7 @@ namespace SkaterMod
                 }
             }
             
-            ModLogger.Log($"SkaterIKBridge Initialized for {player?.Username.Value}.");
+            ModLogger.Log($"SkaterIKBridge Initialized for {player?.Username}.");
         }
 
         void OnAnimatorIK(int layerIndex)
@@ -100,7 +100,7 @@ namespace SkaterMod
             Vector3 handClaspOffset;
             Vector3 claspRotationOffset;
 
-            if (player.Handedness.Value == PlayerHandedness.Right)
+            if (player.Handedness == PlayerHandedness.Right)
             {
                 topHandOffset = new Vector3(-0.1f, 0.05f, -0.22f);
                 topHandTwist = 90f;
@@ -130,7 +130,7 @@ namespace SkaterMod
             Quaternion finalBottomHandRotation = finalTopHandRotation * Quaternion.Euler(claspRotationOffset);
 
             SetHandIKWeights(1);
-            if (player.Handedness.Value == PlayerHandedness.Right)
+            if (player.Handedness == PlayerHandedness.Right)
             {
                 SetIK(AvatarIKGoal.LeftHand, finalTopHandPosition, finalTopHandRotation);
                 SetIK(AvatarIKGoal.RightHand, finalBottomHandPosition, finalBottomHandRotation);

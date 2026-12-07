@@ -104,6 +104,20 @@ namespace SkaterMod
 
                 if (!File.Exists(bundlePath))
                 {
+                    // When packaged in a build subfolder (e.g. B1572/), allow skaterpack to live in the mod root.
+                    string parentPath = Directory.GetParent(modPath)?.FullName;
+                    if (!string.IsNullOrEmpty(parentPath))
+                    {
+                        string parentBundlePath = Path.Combine(parentPath, "skaterpack");
+                        if (File.Exists(parentBundlePath))
+                        {
+                            bundlePath = parentBundlePath;
+                        }
+                    }
+                }
+
+                if (!File.Exists(bundlePath))
+                {
                     ModLogger.Log($"ERROR: 'skaterpack' AssetBundle not found at {bundlePath}");
                     return false;
                 }
@@ -272,7 +286,7 @@ namespace SkaterMod
         {
             LoadPlayerTextures();
 
-            var allMarkers = UnityEngine.Object.FindObjectsByType<SkaterModMarker>(FindObjectsSortMode.None);
+            var allMarkers = UnityEngine.Object.FindObjectsByType<SkaterModMarker>();
             foreach (var marker in allMarkers)
             {
                 marker.LastAppliedTeam = null; // force texture refresh
@@ -387,7 +401,7 @@ namespace SkaterMod
 
                 patchedInstances.Add(__instance);
                 
-                Transform originalPlayerMeshTransform = __instance.transform.Find("Player Mesh");
+                Transform originalPlayerMeshTransform = __instance.transform.Find("Player Mesh") ?? __instance.PlayerMesh?.transform;
                 if (originalPlayerMeshTransform == null) return;
 
                 Transform playerHeadTransform = DisableVanillaRenderers(originalPlayerMeshTransform, true);
@@ -441,7 +455,7 @@ namespace SkaterMod
                     {
                         SetHierarchyActiveAndVisible(usernameTransform);
                         usernameTransform.SetParent(newSpineBone, false);
-                        string username = player.Username.Value.ToString();
+                        string username = PlayerUtils.GetDisplayJerseyName(player) ?? player.Username ?? string.Empty;
                         int baseLength = 9;
                         Vector3 finalScale = new Vector3(1.25f, 0.5f, 1.0f);
                         if (username.Length > baseLength) finalScale.x *= ((float)baseLength / username.Length);

@@ -28,7 +28,7 @@ namespace SkaterMod
             {
                 yield return new WaitForSeconds(1.0f); 
 
-                var allSkaters = FindObjectsByType<SkaterAnimationBridge>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+                var allSkaters = FindObjectsByType<SkaterAnimationBridge>(FindObjectsInactive.Include);
                 foreach (var skater in allSkaters)
                 {
                     if (skater != null && !skater.gameObject.activeInHierarchy)
@@ -41,7 +41,7 @@ namespace SkaterMod
                     }
                 }
 
-                var goalieParts = FindObjectsByType<ReparentedVanillaPart>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+                var goalieParts = FindObjectsByType<ReparentedVanillaPart>(FindObjectsInactive.Include);
                 foreach (var part in goalieParts)
                 {
                     if (part != null && !part.gameObject.activeInHierarchy)

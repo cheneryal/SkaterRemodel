@@ -28,7 +28,7 @@ namespace SkaterMod
             {
                 ModLogger.Log($"ERROR: [AnimBridge] Initialize received null components. P: {player != null}, PB: {playerBody != null}, PM: {playerMovement != null}");
             }
-            else ModLogger.Log($"SkaterAnimationBridge Initialized for {player.Username.Value}.");
+            else ModLogger.Log($"SkaterAnimationBridge Initialized for {player.Username}.");
         }
 
         void Update()
@@ -38,11 +38,11 @@ namespace SkaterMod
             float targetSpeed = 0f;
             if (player.IsLocalPlayer)
             {
-                targetSpeed = playerBody.Speed.Value;
+                targetSpeed = playerBody.Speed;
             }
             else
             {
-                // Workaround for remote players where Speed.Value is not available.
+                // Workaround for remote players where Speed is owner-only.
                 // Calculate speed based on position change.
                 if (Time.deltaTime > 0f)
                 {
@@ -58,13 +58,13 @@ namespace SkaterMod
 
             customAnimator.SetFloat("fSpeed", smoothedSpeed);
             
-            bool isSprinting = playerBody.IsSprinting.Value;
-            bool isSliding = playerBody.IsSliding.Value; 
-            bool isStopping = playerBody.IsStopping.Value;
+            bool isSprinting = playerBody.IsSprinting;
+            bool isSliding = playerBody.IsSliding; 
+            bool isStopping = playerBody.IsStopping;
 
             bool isJumping = playerBody.IsJumping;
             bool isSlipping = playerBody.IsSlipping;
-            bool hasFallen = playerBody.HasFallen.Value;
+            bool hasFallen = playerBody.HasFallen;
             bool isGrounded = playerBody.IsGrounded;
 
             float currentTurn = 0f;

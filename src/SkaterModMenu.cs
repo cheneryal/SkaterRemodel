@@ -21,10 +21,13 @@ namespace SkaterMod
         private UITK.VisualElement _lastRoot;
         private UITK.VisualElement _settingsSectionVE;
 
-        private UITK.UIDocument _doc;
+        private UIManager _uiManager;
+        private UIMainMenu _mainMenu;
+        private UIPauseMenu _pauseMenu;
 
         private float _nextUIProbeAt = 0f;
-        private bool _buttonsWiredForThisRoot;
+        private bool _mainBtnWired;
+        private bool _pauseBtnWired;
 
         private bool _savedCursorState = false;
         private CursorLockMode _prevLockState = CursorLockMode.None;
@@ -72,31 +75,6 @@ namespace SkaterMod
 
         private void Update()
         {
-            if (Time.unscaledTime < _nextUIProbeAt) return;
-            _nextUIProbeAt = Time.unscaledTime + 0.75f;
-
-            try
-            {
-                var uiMgr = MonoBehaviourSingleton<UIManager>.Instance;
-                _doc = uiMgr != null ? uiMgr.UIDocument : FindFirstObjectByType<UITK.UIDocument>(FindObjectsInactive.Include);
-                var root = _doc != null ? _doc.rootVisualElement : null;
-                if (root == null) return;
-
-                if (_lastRoot != root)
-                {
-                    _lastRoot = root;
-                    _buttonsWiredForThisRoot = false;
-                    _backdrop?.RemoveFromHierarchy();
-                    _panel?.RemoveFromHierarchy();
-                    _backdrop = null;
-                    _panel = null;
-                }
-
-                if (!_buttonsWiredForThisRoot) TryWireButtonsOnce(root);
-                if (_panel == null) BuildPanel(root);
-            }
-            catch (Exception e) { Debug.LogException(e); }
-
             if (_panel != null && _panel.style.display == UITK.DisplayStyle.Flex)
             {
                 var kb = UnityEngine.InputSystem.Keyboard.current;
@@ -105,6 +83,39 @@ namespace SkaterMod
                     ClosePanel();
                 }
             }
+
+            if (Time.unscaledTime < _nextUIProbeAt) return;
+            _nextUIProbeAt = Time.unscaledTime + 0.75f;
+
+            try
+            {
+                if (_uiManager == null)
+                {
+                    _uiManager = FindAnyObjectByType<UIManager>(FindObjectsInactive.Include);
+                }
+
+                var root = _uiManager != null ? _uiManager.RootVisualElement : null;
+                if (root == null) return;
+
+                if (_lastRoot != root)
+                {
+                    _lastRoot = root;
+                    _mainBtnWired = false;
+                    _pauseBtnWired = false;
+                    _mainBtn?.RemoveFromHierarchy();
+                    _pauseBtn?.RemoveFromHierarchy();
+                    _mainBtn = null;
+                    _pauseBtn = null;
+                    _backdrop?.RemoveFromHierarchy();
+                    _panel?.RemoveFromHierarchy();
+                    _backdrop = null;
+                    _panel = null;
+                }
+
+                if (!_mainBtnWired || !_pauseBtnWired) TryWireButtonsOnce(root);
+                if (_panel == null) BuildPanel(root);
+            }
+            catch (Exception e) { Debug.LogException(e); }
         }
 
         private static readonly FieldInfo _fiMainSettings =
@@ -136,37 +147,54 @@ namespace SkaterMod
 
         private void TryWireButtonsOnce(UITK.VisualElement root)
         {
-            if (root == null || _buttonsWiredForThisRoot) return;
+            if (root == null) return;
 
-            var uiMgr = MonoBehaviourSingleton<UIManager>.Instance;
-            var main = uiMgr?.MainMenu;
-            var pause = uiMgr?.PauseMenu;
-
-            if (main != null && _fiMainSettings != null)
+            if (!_mainBtnWired)
             {
-                var refBtn = _fiMainSettings.GetValue(main) as UITK.Button;
-                if (refBtn?.parent != null && refBtn.parent.Query<UITK.Button>("PLAYER_MODEL_SkaterMod").First() == null)
+                if (_mainMenu == null)
                 {
-                    _mainBtn = MakeSiblingButton(refBtn, "PLAYER MODEL", OpenPanel);
-                    int insertAt = Math.Min(4, refBtn.parent.childCount);
-                    refBtn.parent.Insert(insertAt, _mainBtn);
+                    _mainMenu = FindAnyObjectByType<UIMainMenu>(FindObjectsInactive.Include);
+                }
+
+                if (_mainMenu != null && _fiMainSettings != null)
+                {
+                    var refBtn = _fiMainSettings.GetValue(_mainMenu) as UITK.Button;
+                    if (refBtn?.parent != null)
+                    {
+                        if (refBtn.parent.Query<UITK.Button>("PLAYER_MODEL_SkaterMod").First() == null)
+                        {
+                            _mainBtn = MakeSiblingButton(refBtn, "PLAYER MODEL", OpenPanel);
+                            int insertAt = Math.Min(4, refBtn.parent.childCount);
+                            refBtn.parent.Insert(insertAt, _mainBtn);
+                        }
+                        _mainBtnWired = true;
+                        ModLogger.Log("SkaterMod Main Menu button hooked.");
+                    }
                 }
             }
-            if (pause != null && _fiPauseSettings != null)
-            {
-                var refBtn = _fiPauseSettings.GetValue(pause) as UITK.Button;
-                if (refBtn?.parent != null && refBtn.parent.Query<UITK.Button>("PLAYER_MODEL_SkaterMod").First() == null)
-                {
-                    _pauseBtn = MakeSiblingButton(refBtn, "PLAYER MODEL", OpenPanel);
-                    int insertAt = Math.Min(1, refBtn.parent.childCount);
-                    refBtn.parent.Insert(insertAt, _pauseBtn);
-                }
-            }
 
-            if ((_mainBtn != null) || (_pauseBtn != null))
+            if (!_pauseBtnWired)
             {
-                _buttonsWiredForThisRoot = true;
-                ModLogger.Log("SkaterMod Menu button hooked.");
+                if (_pauseMenu == null)
+                {
+                    _pauseMenu = FindAnyObjectByType<UIPauseMenu>(FindObjectsInactive.Include);
+                }
+
+                if (_pauseMenu != null && _fiPauseSettings != null)
+                {
+                    var refBtn = _fiPauseSettings.GetValue(_pauseMenu) as UITK.Button;
+                    if (refBtn?.parent != null)
+                    {
+                        if (refBtn.parent.Query<UITK.Button>("PLAYER_MODEL_SkaterMod").First() == null)
+                        {
+                            _pauseBtn = MakeSiblingButton(refBtn, "PLAYER MODEL", OpenPanel);
+                            int insertAt = Math.Min(1, refBtn.parent.childCount);
+                            refBtn.parent.Insert(insertAt, _pauseBtn);
+                        }
+                        _pauseBtnWired = true;
+                        ModLogger.Log("SkaterMod Pause Menu button hooked.");
+                    }
+                }
             }
         }
 
@@ -174,20 +202,18 @@ namespace SkaterMod
         {
             if (_panel == null) { TryWireButtonsOnce(_lastRoot); if (_panel == null) return; }
 
-            var ui = MonoBehaviourSingleton<UIManager>.Instance;
-            if (ui != null)
+            if (!_savedCursorState)
             {
                 _prevLockState = UnityEngine.Cursor.lockState;
                 _prevCursorVisible = UnityEngine.Cursor.visible;
                 _savedCursorState = true;
-
-                UnityEngine.Cursor.lockState = CursorLockMode.None;
-                UnityEngine.Cursor.visible = true;
             }
+
             UnityEngine.Cursor.lockState = CursorLockMode.None;
             UnityEngine.Cursor.visible = true;
 
             _backdrop.style.display = UITK.DisplayStyle.Flex;
+            _backdrop.BringToFront();
             _panel.style.display = UITK.DisplayStyle.Flex;
             _panel.BringToFront();
         }
@@ -199,7 +225,6 @@ namespace SkaterMod
             _backdrop.style.display = UITK.DisplayStyle.None;
             _panel.style.display = UITK.DisplayStyle.None;
 
-            var ui = MonoBehaviourSingleton<UIManager>.Instance;
             if (_savedCursorState)
             {
                 UnityEngine.Cursor.lockState = _prevLockState;
