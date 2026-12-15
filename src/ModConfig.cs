@@ -17,9 +17,34 @@ namespace SkaterMod
         public string SkateHolder { get; set; } = "#F2F4F8";
         public string SkateBlade { get; set; } = "#D6DCE6";
 
+        // Custom Chest Logo settings
+        public bool ChestLogoEnabled { get; set; } = true;
+        public string ChestLogoPath { get; set; } = "";
+        public float ChestLogoScale { get; set; } = 1.0f;
+        public float ChestLogoOffsetY { get; set; } = 0.0f;
+        public float ChestLogoOffsetZ { get; set; } = 0.0f;
+
+        // Optional vanilla part reskin overrides from Toaster Reskin Packs
+        public string HelmetTexturePath { get; set; } = "";
+        public string GoalieMaskTexturePath { get; set; } = "";
+        public string LegPadTexturePath { get; set; } = "";
+        public string AppliedReskinName { get; set; } = "";
+
         public TeamAppearanceConfig Clone()
         {
             return (TeamAppearanceConfig)MemberwiseClone();
+        }
+
+        public void Sanitize()
+        {
+            if (ChestLogoPath == null) ChestLogoPath = "";
+            if (HelmetTexturePath == null) HelmetTexturePath = "";
+            if (GoalieMaskTexturePath == null) GoalieMaskTexturePath = "";
+            if (LegPadTexturePath == null) LegPadTexturePath = "";
+            if (AppliedReskinName == null) AppliedReskinName = "";
+            ChestLogoScale = Mathf.Clamp(ChestLogoScale <= 0f ? 1.0f : ChestLogoScale, 0.35f, 1.85f);
+            ChestLogoOffsetY = Mathf.Clamp(ChestLogoOffsetY, -0.12f, 0.12f);
+            ChestLogoOffsetZ = Mathf.Clamp(ChestLogoOffsetZ, -0.02f, 0.04f);
         }
 
         public static TeamAppearanceConfig CreateDefaultRed() => new TeamAppearanceConfig
@@ -60,6 +85,11 @@ namespace SkaterMod
                 return parsed;
             return fallback;
         }
+
+        public static string ToHex(Color c)
+        {
+            return "#" + ColorUtility.ToHtmlStringRGB(c);
+        }
     }
 
     public class ModConfig
@@ -76,6 +106,8 @@ namespace SkaterMod
         {
             if (RedTeam == null) RedTeam = TeamAppearanceConfig.CreateDefaultRed();
             if (BlueTeam == null) BlueTeam = TeamAppearanceConfig.CreateDefaultBlue();
+            RedTeam.Sanitize();
+            BlueTeam.Sanitize();
         }
     }
 }

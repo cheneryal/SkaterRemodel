@@ -24,8 +24,11 @@ namespace SkaterMod
             ApplyPart("Left_Glove", SkaterModPlugin.Config.ShowFirstPersonGloves);
             ApplyPart("Right_Glove", SkaterModPlugin.Config.ShowFirstPersonGloves);
 
-            ApplyPart("Torso", SkaterModPlugin.Config.ShowFirstPersonTorso);
-            ApplyPart("Neck", SkaterModPlugin.Config.ShowFirstPersonTorso);
+            bool showTorso = SkaterModPlugin.Config.ShowFirstPersonTorso;
+            ApplyPart("Torso", showTorso);
+            ApplyPart("Neck", showTorso);
+
+            var chestLogo = GetComponent<ChestLogoController>();
 
             bool showLegs = SkaterModPlugin.Config.ShowFirstPersonLegs;
             ApplyPart("Groin", showLegs);

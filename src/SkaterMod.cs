@@ -58,9 +58,39 @@ namespace SkaterMod
     internal class SkaterModMarker : MonoBehaviour
     {
         public PlayerTeam? LastAppliedTeam = null;
+        public bool IsPreviewSkater = false;
+        public bool MaterialsInstanced = false;
     }
 
     internal class ReparentedVanillaPart : MonoBehaviour { }
+
+    /// <summary>
+    /// Stores original vanilla textures on preserved head/helmet/leg-pad renderers
+    /// so clearing a reskin restores vanilla cleanly.
+    /// </summary>
+    internal class OriginalVanillaTextureBackup : MonoBehaviour
+    {
+        public readonly Dictionary<Material, Texture> BaseMaps = new Dictionary<Material, Texture>();
+        public readonly Dictionary<Material, Texture> MainTexs = new Dictionary<Material, Texture>();
+
+        public void RecordIfNeeded(Material mat)
+        {
+            if (mat == null) return;
+            if (!BaseMaps.ContainsKey(mat) && mat.HasProperty("_BaseMap"))
+                BaseMaps[mat] = mat.GetTexture("_BaseMap");
+            if (!MainTexs.ContainsKey(mat) && mat.HasProperty("_MainTex"))
+                MainTexs[mat] = mat.GetTexture("_MainTex");
+        }
+
+        public void Restore(Material mat)
+        {
+            if (mat == null) return;
+            if (BaseMaps.TryGetValue(mat, out Texture bm) && mat.HasProperty("_BaseMap"))
+                mat.SetTexture("_BaseMap", bm);
+            if (MainTexs.TryGetValue(mat, out Texture mt) && mat.HasProperty("_MainTex"))
+                mat.SetTexture("_MainTex", mt);
+        }
+    }
 
     public class SkaterModPlugin : IPuckPlugin
     {
@@ -135,7 +165,7 @@ namespace SkaterMod
             var allMarkers = UnityEngine.Object.FindObjectsByType<SkaterModMarker>(FindObjectsInactive.Include, FindObjectsSortMode.None);
             foreach (var marker in allMarkers)
             {
-                if (marker == null) continue;
+                if (marker == null || marker.IsPreviewSkater) continue;
                 marker.LastAppliedTeam = null;
                 PlayerTeam teamToApply = PlayerTeam.Blue;
 
@@ -249,6 +279,7 @@ namespace SkaterMod
 
                 GameObject newSkater = GameObject.Instantiate(SkaterModPlugin.SkaterPrefab, __instance.transform);
                 var marker = newSkater.AddComponent<SkaterModMarker>();
+                newSkater.AddComponent<ChestLogoController>();
 
                 Renderer headRenderer = FindHeadRenderer(playerHeadTransform);
                 if (headRenderer != null)
@@ -264,7 +295,7 @@ namespace SkaterMod
                 {
                     playerHeadTransform.SetParent(newHeadBone, false);
                     playerHeadTransform.localPosition = Vector3.zero;
-                    playerHeadTransform.localRotation = Quaternion.identity; // Was Quaternion.Euler(0f, 180f, 0f)
+                    playerHeadTransform.localRotation = Quaternion.identity;
                     playerHeadTransform.localScale = new Vector3(0.1f, 0.1f, 0.1f);
                     playerHeadTransform.gameObject.SetActive(true);
                 }
@@ -335,6 +366,15 @@ namespace SkaterMod
                 if (legPads.GetComponent<ReparentedVanillaPart>() == null)
                     legPads.gameObject.AddComponent<ReparentedVanillaPart>();
                 SetHierarchyActiveAndVisible(legPads);
+
+                var marker = newSkater != null ? newSkater.GetComponent<SkaterModMarker>() : null;
+                if (marker != null)
+                {
+                    TeamAppearanceConfig appearance = (player.Team == PlayerTeam.Blue)
+                        ? SkaterModPlugin.Config.BlueTeam
+                        : SkaterModPlugin.Config.RedTeam;
+                    ModPlayerPatcher.ApplyVanillaReskinOverrides(marker, appearance);
+                }
             }
             else
             {
@@ -395,28 +435,49 @@ namespace SkaterMod
 
             if (appearance == null) return;
 
+            ApplyAppearanceDirect(marker, appearance);
+            ApplyVanillaReskinOverrides(marker, appearance);
+
+            var chestLogo = marker.GetComponent<ChestLogoController>();
+            if (chestLogo != null) chestLogo.ApplyLogo(appearance);
+
+            // Re-apply local player visibility rules so hidden first-person parts stay hidden
+            var localVis = marker.GetComponent<LocalPlayerVisibility>();
+            if (localVis != null) localVis.ApplyVisibilityNow();
+
+            var sync = marker.GetComponent<SkinToneSync>();
+            if (sync != null) sync.ForceRefresh();
+        }
+
+        public static void ApplyAppearanceDirect(SkaterModMarker marker, TeamAppearanceConfig appearance)
+        {
+            if (marker == null || appearance == null) return;
+
+            bool needInstance = !marker.MaterialsInstanced;
+
             foreach (Renderer renderer in marker.GetComponentsInChildren<Renderer>(true))
             {
                 if (renderer.GetComponentInParent<PlayerHead>(true) != null ||
+                    renderer.GetComponentInParent<PreviewClonedHeadMarker>(true) != null ||
                     renderer.gameObject.name == "Username" ||
                     renderer.gameObject.name == "Number") continue;
 
-                Material[] mats = renderer.materials;
+                Material[] mats = needInstance ? renderer.materials : renderer.sharedMaterials;
                 for (int i = 0; i < mats.Length; i++)
                 {
                     Material mat = mats[i];
                     if (mat == null) continue;
+
+                    if (mat.name.StartsWith(ChestLogoController.ChestMaterialName)) continue;
 
                     if (SkaterModPlugin.GameShader != null && mat.shader != SkaterModPlugin.GameShader)
                     {
                         mat.shader = SkaterModPlugin.GameShader;
                     }
 
-                    // Ensure no leftover textures interfere with clean procedural color customization
                     if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", null);
                     if (mat.HasProperty("_MainTex")) mat.SetTexture("_MainTex", null);
 
-                    // Skin tone is managed dynamically by SkinToneSync
                     if (mat.name.StartsWith("Mat_Skin")) continue;
 
                     ResolveFeatureMaterial(mat.name, appearance, out Color color, out float metallic, out float smoothness);
@@ -429,12 +490,66 @@ namespace SkaterMod
                 }
             }
 
-            // Re-apply local player visibility rules so hidden first-person parts stay hidden
-            var localVis = marker.GetComponent<LocalPlayerVisibility>();
-            if (localVis != null) localVis.ApplyVisibilityNow();
+            marker.MaterialsInstanced = true;
+        }
 
-            var sync = marker.GetComponent<SkinToneSync>();
-            if (sync != null) sync.ForceRefresh();
+        /// <summary>
+        /// Optionally applies helmet / goalie-mask / leg-pad textures from a selected Toaster Reskin Pack
+        /// onto the preserved vanilla head and goalie pad renderers. Restores vanilla if cleared.
+        /// </summary>
+        public static void ApplyVanillaReskinOverrides(SkaterModMarker marker, TeamAppearanceConfig appearance)
+        {
+            if (marker == null || appearance == null || marker.IsPreviewSkater) return;
+
+            Transform searchRoot = marker.transform.parent != null ? marker.transform.parent : marker.transform;
+            var backup = marker.GetComponent<OriginalVanillaTextureBackup>() ?? marker.gameObject.AddComponent<OriginalVanillaTextureBackup>();
+
+            Texture2D helmetTex = !string.IsNullOrEmpty(appearance.HelmetTexturePath)
+                ? ChestLogoController.GetOrLoadTexture(appearance.HelmetTexturePath) : null;
+            Texture2D maskTex = !string.IsNullOrEmpty(appearance.GoalieMaskTexturePath)
+                ? ChestLogoController.GetOrLoadTexture(appearance.GoalieMaskTexturePath) : null;
+            Texture2D padTex = !string.IsNullOrEmpty(appearance.LegPadTexturePath)
+                ? ChestLogoController.GetOrLoadTexture(appearance.LegPadTexturePath) : null;
+
+            foreach (Renderer r in searchRoot.GetComponentsInChildren<Renderer>(true))
+            {
+                if (r == null) continue;
+                string rName = r.gameObject.name;
+
+                if (r.GetComponentInParent<PlayerHead>(true) != null)
+                {
+                    bool isMask = rName.IndexOf("Mask", StringComparison.OrdinalIgnoreCase) >= 0;
+                    bool isHelmet = !isMask && rName.IndexOf("Helmet", StringComparison.OrdinalIgnoreCase) >= 0;
+
+                    if (isMask) ApplyOrRestoreTexture(r, maskTex, backup);
+                    else if (isHelmet) ApplyOrRestoreTexture(r, helmetTex, backup);
+                }
+                else if (r.GetComponentInParent<PlayerLegPad>(true) != null || rName.IndexOf("Leg Pad", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    ApplyOrRestoreTexture(r, padTex, backup);
+                }
+            }
+        }
+
+        private static void ApplyOrRestoreTexture(Renderer r, Texture2D tex, OriginalVanillaTextureBackup backup)
+        {
+            foreach (Material mat in r.materials)
+            {
+                if (mat == null) continue;
+                backup.RecordIfNeeded(mat);
+
+                if (tex != null)
+                {
+                    if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", tex);
+                    if (mat.HasProperty("_MainTex")) mat.SetTexture("_MainTex", tex);
+                    if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", Color.white);
+                    if (mat.HasProperty("_Color")) mat.SetColor("_Color", Color.white);
+                }
+                else
+                {
+                    backup.Restore(mat);
+                }
+            }
         }
 
         private static void ResolveFeatureMaterial(
@@ -508,6 +623,7 @@ namespace SkaterMod
 
                 GameObject newSkater = GameObject.Instantiate(SkaterModPlugin.SkaterPrefab, __instance.transform);
                 var marker = newSkater.AddComponent<SkaterModMarker>();
+                newSkater.AddComponent<ChestLogoController>();
                 newSkater.AddComponent<MenuSkaterHelper>();
 
                 Renderer headRenderer = PlayerBody_Spawn_Patch.FindHeadRenderer(playerHeadTransform);
@@ -521,7 +637,7 @@ namespace SkaterMod
                 {
                     playerHeadTransform.SetParent(newHeadBone, false);
                     playerHeadTransform.localPosition = Vector3.zero;
-                    playerHeadTransform.localRotation = Quaternion.identity; // Was Quaternion.Euler(0f, 180f, 0f)
+                    playerHeadTransform.localRotation = Quaternion.identity;
                     playerHeadTransform.localScale = new Vector3(0.1f, 0.1f, 0.1f);
                     playerHeadTransform.gameObject.SetActive(true);
                 }

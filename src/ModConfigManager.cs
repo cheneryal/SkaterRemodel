@@ -12,11 +12,30 @@ namespace SkaterMod
             "SkaterMod"
         );
 
+        public static readonly string LogosDirectory = Path.Combine(ModBaseDirectory, "Logos");
+        public static readonly string ReskinLogoCacheDirectory = Path.Combine(LogosDirectory, "_reskin_cache");
+        public static readonly string LocalReskinPacksDirectory = Path.Combine(ModBaseDirectory, "ReskinPacks");
+
         public static ModConfig Config { get; private set; }
         private static readonly string configPath = Path.Combine(ModBaseDirectory, "SkaterMod.json");
 
+        public static void EnsureDirectories()
+        {
+            try
+            {
+                Directory.CreateDirectory(ModBaseDirectory);
+                Directory.CreateDirectory(LogosDirectory);
+                Directory.CreateDirectory(ReskinLogoCacheDirectory);
+            }
+            catch (System.Exception e)
+            {
+                ModLogger.Log($"Failed to create config directories: {e.Message}");
+            }
+        }
+
         public static void LoadConfig()
         {
+            EnsureDirectories();
             try
             {
                 if (File.Exists(configPath))
@@ -29,6 +48,7 @@ namespace SkaterMod
                 else
                 {
                     Config = new ModConfig();
+                    Config.EnsureDefaults();
                     ModLogger.Log("No config file found. Creating a default one.");
                     SaveConfig();
                 }
@@ -37,6 +57,7 @@ namespace SkaterMod
             {
                 ModLogger.Log($"Error loading config, creating a default. Error: {e.Message}");
                 Config = new ModConfig();
+                Config.EnsureDefaults();
                 SaveConfig();
             }
         }
@@ -45,7 +66,7 @@ namespace SkaterMod
         {
             try
             {
-                Directory.CreateDirectory(ModBaseDirectory);
+                EnsureDirectories();
                 string json = JsonConvert.SerializeObject(Config, Formatting.Indented);
                 File.WriteAllText(configPath, json);
             }
