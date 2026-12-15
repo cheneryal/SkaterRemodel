@@ -7,7 +7,7 @@ namespace SkaterMod
     internal static class ModConfigManager
     {
         public static readonly string ModBaseDirectory = Path.Combine(
-            Path.GetFullPath(Path.Combine(Application.dataPath, "..")), 
+            Path.GetFullPath(Path.Combine(Application.dataPath, "..")),
             "config",
             "SkaterMod"
         );
@@ -22,7 +22,8 @@ namespace SkaterMod
                 if (File.Exists(configPath))
                 {
                     string json = File.ReadAllText(configPath);
-                    Config = JsonConvert.DeserializeObject<ModConfig>(json);
+                    Config = JsonConvert.DeserializeObject<ModConfig>(json) ?? new ModConfig();
+                    Config.EnsureDefaults();
                     ModLogger.Log($"Configuration loaded successfully from: {configPath}");
                 }
                 else

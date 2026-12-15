@@ -13,82 +13,40 @@ namespace SkaterMod
         private IEnumerator DelayedApplyVisibility()
         {
             yield return new WaitForSeconds(0.1f);
-
-            ModLogger.Log("[LocalPlayerVisibility] Enforcing visibility settings after delay.");
-
-            Renderer leftArmRenderer = FindChildRecursive(transform, "Left_Arm")?.GetComponent<Renderer>();
-            Renderer rightArmRenderer = FindChildRecursive(transform, "Right_Arm")?.GetComponent<Renderer>();
-            Renderer leftGloveRenderer = FindChildRecursive(transform, "Left_Glove")?.GetComponent<Renderer>();
-            Renderer rightGloveRenderer = FindChildRecursive(transform, "Right_Glove")?.GetComponent<Renderer>();
-            Renderer torsoRenderer = FindChildRecursive(transform, "Torso")?.GetComponent<Renderer>();
-            Renderer leftLegRenderer = FindChildRecursive(transform, "Left_Leg")?.GetComponent<Renderer>();
-            Renderer rightLegRenderer = FindChildRecursive(transform, "Right_Leg")?.GetComponent<Renderer>();
-            Renderer groinRenderer = FindChildRecursive(transform, "Groin")?.GetComponent<Renderer>();
-            Renderer leftSkateRenderer = FindChildRecursive(transform, "Left_Skate")?.GetComponent<Renderer>();
-            Renderer rightSkateRenderer = FindChildRecursive(transform, "Right_Skate")?.GetComponent<Renderer>();
-            Renderer leftBladeRenderer = FindChildRecursive(transform, "Left_Skate_Blade")?.GetComponent<Renderer>();
-            Renderer rightBladeRenderer = FindChildRecursive(transform, "Right_Skate_Blade")?.GetComponent<Renderer>();
-
-            // --- VISIBILITY TOGGLES ---
-
-            if (!SkaterModPlugin.Config.ShowFirstPersonArms)
-            {
-                if (leftArmRenderer != null) leftArmRenderer.enabled = false;
-                if (rightArmRenderer != null) rightArmRenderer.enabled = false;
-            }
-            else
-            {
-                // FIX: Enable updateWhenOffscreen to prevent flickering
-                PreventCulling(leftArmRenderer);
-                PreventCulling(rightArmRenderer);
-            }
-
-            if (!SkaterModPlugin.Config.ShowFirstPersonGloves)
-            {
-                if (leftGloveRenderer != null) leftGloveRenderer.enabled = false;
-                if (rightGloveRenderer != null) rightGloveRenderer.enabled = false;
-            }
-            else
-            {
-                PreventCulling(leftGloveRenderer);
-                PreventCulling(rightGloveRenderer);
-            }
-
-            if (!SkaterModPlugin.Config.ShowFirstPersonTorso)
-            {
-                if (torsoRenderer != null) torsoRenderer.enabled = false;
-            }
-            else
-            {
-                PreventCulling(torsoRenderer);
-            }
-
-            if (!SkaterModPlugin.Config.ShowFirstPersonLegs)
-            {
-                if (leftLegRenderer != null) leftLegRenderer.enabled = false;
-                if (rightLegRenderer != null) rightLegRenderer.enabled = false;
-                if (leftSkateRenderer != null) leftSkateRenderer.enabled = false;
-                if (groinRenderer != null) groinRenderer.enabled = false;
-                if (rightSkateRenderer != null) rightSkateRenderer.enabled = false;
-                if (leftBladeRenderer != null) leftBladeRenderer.enabled = false;
-                if (rightBladeRenderer != null) rightBladeRenderer.enabled = false;
-            }
-            else
-            {
-                PreventCulling(leftLegRenderer);
-                PreventCulling(rightLegRenderer);
-                PreventCulling(leftSkateRenderer);
-                PreventCulling(groinRenderer);
-                PreventCulling(rightSkateRenderer);
-                PreventCulling(leftBladeRenderer);
-                PreventCulling(rightBladeRenderer);
-            }
+            ApplyVisibilityNow();
         }
 
-        // Helper method to fix the flickering
-        private void PreventCulling(Renderer r)
+        public void ApplyVisibilityNow()
         {
-            if (r != null && r is SkinnedMeshRenderer smr)
+            ApplyPart("Left_Arm", SkaterModPlugin.Config.ShowFirstPersonArms);
+            ApplyPart("Right_Arm", SkaterModPlugin.Config.ShowFirstPersonArms);
+
+            ApplyPart("Left_Glove", SkaterModPlugin.Config.ShowFirstPersonGloves);
+            ApplyPart("Right_Glove", SkaterModPlugin.Config.ShowFirstPersonGloves);
+
+            ApplyPart("Torso", SkaterModPlugin.Config.ShowFirstPersonTorso);
+            ApplyPart("Neck", SkaterModPlugin.Config.ShowFirstPersonTorso);
+
+            bool showLegs = SkaterModPlugin.Config.ShowFirstPersonLegs;
+            ApplyPart("Groin", showLegs);
+            ApplyPart("Left_Leg", showLegs);
+            ApplyPart("Right_Leg", showLegs);
+            ApplyPart("Left_Skate", showLegs);
+            ApplyPart("Right_Skate", showLegs);
+            ApplyPart("Left_Skate_Blade", showLegs);
+            ApplyPart("Right_Skate_Blade", showLegs);
+        }
+
+        private void ApplyPart(string partName, bool visible)
+        {
+            Transform part = FindChildRecursive(transform, partName);
+            if (part == null) return;
+
+            Renderer r = part.GetComponent<Renderer>();
+            if (r == null) return;
+
+            r.enabled = visible;
+            if (visible && r is SkinnedMeshRenderer smr)
             {
                 smr.updateWhenOffscreen = true;
             }
