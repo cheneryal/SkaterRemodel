@@ -25,11 +25,13 @@ namespace SkaterMod
             {
                 animator.SetFloat("fSpeed", 0f);
                 animator.SetFloat("fTurn", 0f);
+                animator.SetFloat("fStrideSide", 0f);
+                animator.SetFloat("fAnimSpeed", 1f);
                 animator.SetBool("bIsSprinting", false);
                 animator.SetBool("bIsGrounded", true);
                 animator.SetBool("bIsSliding", false);
                 animator.SetBool("bIsStopping", false);
-                
+
                 ModLogger.Log("Menu skater animator set to idle state.");
             }
             else

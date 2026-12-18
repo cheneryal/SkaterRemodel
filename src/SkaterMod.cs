@@ -300,35 +300,8 @@ namespace SkaterMod
                     playerHeadTransform.gameObject.SetActive(true);
                 }
 
-                Transform usernameTransform = FindChildRecursive(originalPlayerMeshTransform, "Username");
-                Transform numberTransform = FindChildRecursive(originalPlayerMeshTransform, "Number");
-                Transform newSpineBone = FindChildRecursive(newSkater.transform, "mixamorig:Spine2");
-
-                if (newSpineBone != null)
-                {
-                    if (usernameTransform != null)
-                    {
-                        SetHierarchyActiveAndVisible(usernameTransform);
-                        usernameTransform.SetParent(newSpineBone, false);
-                        string username = PlayerUtils.GetDisplayJerseyName(player) ?? player.Username ?? string.Empty;
-                        int baseLength = 9;
-                        Vector3 finalScale = new Vector3(1.25f, 0.5f, 1.0f);
-                        if (username.Length > baseLength) finalScale.x *= ((float)baseLength / username.Length);
-
-                        usernameTransform.localPosition = new Vector3(0.0f, 0.09f, 0.215f);
-                        usernameTransform.localRotation = Quaternion.Euler(-4.874f, 180f, 0f);
-                        usernameTransform.localScale = finalScale;
-                    }
-
-                    if (numberTransform != null)
-                    {
-                        SetHierarchyActiveAndVisible(numberTransform);
-                        numberTransform.SetParent(newSpineBone, false);
-                        numberTransform.localPosition = new Vector3(0.0f, -0.15f, 0.220f);
-                        numberTransform.localRotation = Quaternion.Euler(-4.874f, 180f, 0f);
-                        numberTransform.localScale = new Vector3(0.9f, 0.8f, 1.0f);
-                    }
-                }
+                string displayName = PlayerUtils.GetDisplayJerseyName(player) ?? player.Username ?? string.Empty;
+                AttachAndConformBackPlates(newSkater, originalPlayerMeshTransform, displayName);
 
                 ModPlayerPatcher.ApplyTeamLook(marker, player.Team);
 
@@ -420,6 +393,246 @@ namespace SkaterMod
 
             return headTransform;
         }
+
+        public static void AttachAndConformBackPlates(
+            GameObject newSkater,
+            Transform sourceRoot,
+            string displayUsername = null)
+        {
+            if (newSkater == null || sourceRoot == null) return;
+
+            Transform usernameTransform = FindChildRecursive(sourceRoot, "Username");
+            Transform numberTransform = FindChildRecursive(sourceRoot, "Number");
+            Transform newSpineBone = FindChildRecursive(newSkater.transform, "mixamorig:Spine2");
+
+            if (newSpineBone == null) return;
+
+            if (usernameTransform != null)
+            {
+                SetHierarchyActiveAndVisible(usernameTransform);
+                usernameTransform.SetParent(newSpineBone, false);
+
+                int baseLength = 8;
+                Vector3 finalScale = new Vector3(0.95f, 0.44f, 1.0f);
+                if (!string.IsNullOrEmpty(displayUsername) && displayUsername.Length > baseLength)
+                {
+                    finalScale.x *= ((float)baseLength / displayUsername.Length);
+                }
+
+                usernameTransform.localPosition = new Vector3(0.0f, 0.085f, 0.215f);
+                usernameTransform.localRotation = Quaternion.Euler(-4.874f, 180f, 0f);
+                usernameTransform.localScale = finalScale;
+            }
+
+            if (numberTransform != null)
+            {
+                SetHierarchyActiveAndVisible(numberTransform);
+                numberTransform.SetParent(newSpineBone, false);
+                numberTransform.localPosition = new Vector3(0.0f, -0.145f, 0.220f);
+                numberTransform.localRotation = Quaternion.Euler(-4.874f, 180f, 0f);
+                numberTransform.localScale = new Vector3(0.80f, 0.74f, 1.0f);
+            }
+
+            if (usernameTransform != null || numberTransform != null)
+            {
+                var conformer = newSkater.GetComponent<JerseyBackPlateConformer>()
+                             ?? newSkater.AddComponent<JerseyBackPlateConformer>();
+                conformer.Initialize(newSpineBone, usernameTransform, numberTransform);
+            }
+        }
+
+// <summary>
+        /// Safely clones the active local player's or locker room skater's Username & Number
+        /// onto the 3D UI preview skater via an inactive parent (zero script callbacks)
+        /// and conforms them directly onto the preview skater's back mesh.
+        /// </summary>
+        public static void CloneAndConformPreviewBackPlates(GameObject previewSkater)
+        {
+            if (previewSkater == null) return;
+
+            Transform previewSpine2 = FindChildRecursive(previewSkater.transform, "mixamorig:Spine2");
+            if (previewSpine2 == null) return;
+
+            // Clear previous conformed plates & immediately destroy previous source clones
+            var existingConformer = previewSkater.GetComponent<JerseyBackPlateConformer>();
+            if (existingConformer != null) existingConformer.ClearPlates();
+
+            DestroyImmediateChildIfPresent(previewSpine2, "Username");
+            DestroyImmediateChildIfPresent(previewSpine2, "Number");
+
+            Transform srcUser = null;
+            Transform srcNum = null;
+            string displayName = null;
+
+            // 1. Prefer active in-game local player
+            var players = UnityEngine.Object.FindObjectsByType<Player>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            foreach (var p in players)
+            {
+                if (p == null || !p.IsLocalPlayer) continue;
+                srcUser = FindNonPreviewChild(p.transform, "Username");
+                srcNum = FindNonPreviewChild(p.transform, "Number");
+                if (srcUser != null || srcNum != null)
+                {
+                    displayName = PlayerUtils.GetDisplayJerseyName(p) ?? p.Username;
+                    break;
+                }
+            }
+
+            // 2. Fallback to LockerRoomPlayer (main menu)
+            if (srcUser == null && srcNum == null)
+            {
+                var lockerPlayers = UnityEngine.Object.FindObjectsByType<LockerRoomPlayer>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+                foreach (var lp in lockerPlayers)
+                {
+                    if (lp == null) continue;
+                    srcUser = FindNonPreviewChild(lp.transform, "Username");
+                    srcNum = FindNonPreviewChild(lp.transform, "Number");
+                    if (srcUser != null || srcNum != null) break;
+                }
+            }
+
+            if (srcUser == null && srcNum == null) return;
+
+            var previewSMR = previewSkater.GetComponentInChildren<SkinnedMeshRenderer>(true);
+            int previewLayer = previewSMR != null ? previewSMR.gameObject.layer : previewSkater.layer;
+
+            GameObject tempInactive = new GameObject("TempInactiveBackPlateClone");
+            tempInactive.SetActive(false);
+
+            Transform clonedUser = null;
+            Transform clonedNum = null;
+
+            try
+            {
+                if (srcUser != null)
+                {
+                    clonedUser = SafeClonePlate(srcUser, "Username", tempInactive.transform, previewSpine2, previewLayer);
+                    if (clonedUser != null)
+                    {
+                        int baseLength = 8;
+                        Vector3 finalScale = new Vector3(0.95f, 0.44f, 1.0f);
+                        if (!string.IsNullOrEmpty(displayName) && displayName.Length > baseLength)
+                        {
+                            finalScale.x *= ((float)baseLength / displayName.Length);
+                        }
+                        clonedUser.localPosition = new Vector3(0.0f, 0.085f, 0.215f);
+                        clonedUser.localRotation = Quaternion.Euler(-4.874f, 180f, 0f);
+                        clonedUser.localScale = finalScale;
+                    }
+                }
+
+                if (srcNum != null)
+                {
+                    clonedNum = SafeClonePlate(srcNum, "Number", tempInactive.transform, previewSpine2, previewLayer);
+                    if (clonedNum != null)
+                    {
+                        clonedNum.localPosition = new Vector3(0.0f, -0.145f, 0.220f);
+                        clonedNum.localRotation = Quaternion.Euler(-4.874f, 180f, 0f);
+                        clonedNum.localScale = new Vector3(0.80f, 0.74f, 1.0f);
+                    }
+                }
+            }
+            catch (Exception e)
+            {
+                ModLogger.Log($"[SkaterPreviewStage] Failed to clone back plates: {e.Message}");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(tempInactive);
+            }
+
+            if (clonedUser != null || clonedNum != null)
+            {
+                var conformer = existingConformer ?? previewSkater.AddComponent<JerseyBackPlateConformer>();
+                conformer.Initialize(previewSpine2, clonedUser, clonedNum);
+            }
+        }
+
+        private static Transform SafeClonePlate(
+            Transform src,
+            string cloneName,
+            Transform inactiveHolder,
+            Transform targetParent,
+            int layer)
+        {
+            MeshFilter srcFilter = src.GetComponentInChildren<MeshFilter>(true);
+            Renderer srcRend = src.GetComponentInChildren<Renderer>(true);
+            if (srcFilter == null || srcFilter.sharedMesh == null || srcFilter.sharedMesh.vertexCount == 0 || srcRend == null)
+                return null;
+
+            GameObject clone = UnityEngine.Object.Instantiate(src.gameObject, inactiveHolder);
+            clone.name = cloneName;
+
+            // Strip all scripts (including TMP) so no runtime callbacks fire on the preview clone
+            Component[] comps = clone.GetComponentsInChildren<Component>(true);
+            for (int i = comps.Length - 1; i >= 0; i--)
+            {
+                Component c = comps[i];
+                if (c == null) continue;
+                if (c is Transform || c is MeshFilter || c is MeshRenderer) continue;
+                UnityEngine.Object.DestroyImmediate(c);
+            }
+
+            // Copy live rendered mesh + instanced materials from source
+            MeshFilter dstFilter = clone.GetComponentInChildren<MeshFilter>(true);
+            Renderer dstRend = clone.GetComponentInChildren<Renderer>(true);
+            if (dstFilter != null) dstFilter.sharedMesh = srcFilter.sharedMesh;
+
+            if (dstRend != null)
+            {
+                Material[] srcMats = srcRend.sharedMaterials;
+                Material[] matCopies = new Material[srcMats.Length];
+                for (int i = 0; i < srcMats.Length; i++)
+                {
+                    matCopies[i] = srcMats[i] != null ? new Material(srcMats[i]) : null;
+                }
+                dstRend.sharedMaterials = matCopies;
+
+                if (srcRend.HasPropertyBlock())
+                {
+                    MaterialPropertyBlock mpb = new MaterialPropertyBlock();
+                    srcRend.GetPropertyBlock(mpb);
+                    dstRend.SetPropertyBlock(mpb);
+                }
+
+                dstRend.enabled = true;
+                dstRend.forceRenderingOff = true;
+            }
+
+            SetLayerRecursive(clone.transform, layer);
+            clone.transform.SetParent(targetParent, false);
+            clone.SetActive(true);
+            return clone.transform;
+        }
+
+        private static void DestroyImmediateChildIfPresent(Transform parent, string childName)
+        {
+            Transform child = parent.Find(childName);
+            if (child != null)
+            {
+                child.SetParent(null);
+                UnityEngine.Object.DestroyImmediate(child.gameObject);
+            }
+        }
+
+        private static Transform FindNonPreviewChild(Transform root, string exactName)
+        {
+            if (root == null) return null;
+            foreach (Transform t in root.GetComponentsInChildren<Transform>(true))
+            {
+                if (t.name != exactName) continue;
+                var marker = t.GetComponentInParent<SkaterModMarker>(true);
+                if (marker != null && marker.IsPreviewSkater) continue;
+                return t;
+            }
+            return null;
+        }
+
+        private static void SetLayerRecursive(Transform root, int layer)
+        {
+            root.gameObject.layer = layer;
+            foreach (Transform child in root) SetLayerRecursive(child, layer);
+        }
     }
 
     internal static class ModPlayerPatcher
@@ -459,6 +672,7 @@ namespace SkaterMod
             {
                 if (renderer.GetComponentInParent<PlayerHead>(true) != null ||
                     renderer.GetComponentInParent<PreviewClonedHeadMarker>(true) != null ||
+                    renderer.GetComponent<JerseyBackPlateMarker>() != null ||
                     renderer.gameObject.name == "Username" ||
                     renderer.gameObject.name == "Number") continue;
 
@@ -489,6 +703,7 @@ namespace SkaterMod
                     if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", smoothness);
                 }
             }
+            
 
             marker.MaterialsInstanced = true;
         }
@@ -641,6 +856,8 @@ namespace SkaterMod
                     playerHeadTransform.localScale = new Vector3(0.1f, 0.1f, 0.1f);
                     playerHeadTransform.gameObject.SetActive(true);
                 }
+
+                PlayerBody_Spawn_Patch.AttachAndConformBackPlates(newSkater, originalPlayerMeshTransform);
 
                 Transform legPads = PlayerBody_Spawn_Patch.FindChildRecursive(originalPlayerMeshTransform, "Leg Pads");
                 if (legPads != null) PlayerBody_Spawn_Patch.SetHierarchyActiveAndVisible(legPads);

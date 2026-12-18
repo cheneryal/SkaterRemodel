@@ -135,6 +135,8 @@ namespace SkaterMod
             _previewAnimator.applyRootMotion = false;
             _previewAnimator.SetFloat("fSpeed", 0f);
             _previewAnimator.SetFloat("fTurn", 0f);
+            _previewAnimator.SetFloat("fStrideSide", 0f);
+            _previewAnimator.SetFloat("fAnimSpeed", 1f);
             _previewAnimator.SetBool("bIsSprinting", false);
             _previewAnimator.SetBool("bIsGrounded", true);
             _previewAnimator.SetBool("bIsSliding", false);
@@ -210,6 +212,7 @@ namespace SkaterMod
             {
                 DestroyImmediate(tempInactive);
             }
+            PlayerBody_Spawn_Patch.CloneAndConformPreviewBackPlates(_previewSkater);
         }
 
         private void SyncClonedHeadRecursive(Transform src, Transform dst, string path, StringBuilder diag)
@@ -367,7 +370,8 @@ namespace SkaterMod
 
             foreach (Renderer r in _previewSkater.GetComponentsInChildren<Renderer>(true))
             {
-                if (r.GetComponentInParent<PreviewClonedHeadMarker>(true) != null) continue;
+                if (r.GetComponentInParent<PreviewClonedHeadMarker>(true) != null ||
+                    r.GetComponent<JerseyBackPlateMarker>() != null) continue;
                 foreach (Material m in r.sharedMaterials)
                 {
                     if (m != null && m.name.StartsWith("Mat_Skin"))
