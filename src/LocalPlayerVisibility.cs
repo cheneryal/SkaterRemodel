@@ -28,6 +28,12 @@ namespace SkaterMod
             ApplyPart("Torso", showTorso);
             ApplyPart("Neck", showTorso);
 
+            var backPlates = GetComponent<JerseyBackPlateConformer>();
+            if (backPlates != null)
+            {
+                backPlates.ForceHidden = !showTorso;
+            }
+
             var chestLogo = GetComponent<ChestLogoController>();
 
             bool showLegs = SkaterModPlugin.Config.ShowFirstPersonLegs;

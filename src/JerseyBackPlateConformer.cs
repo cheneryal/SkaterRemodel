@@ -69,6 +69,9 @@ namespace SkaterMod
         private const float FallbackCylinderRadius = 0.23f;
         private const float FallbackZPullIn = 0.035f;
 
+        public bool ForceHidden { get; set; } = false;
+        private float bindUnitScale = 1f;
+
         public void Initialize(Transform spine2, Transform usernameTransform, Transform numberTransform)
         {
             ClearPlates();
@@ -103,6 +106,7 @@ namespace SkaterMod
             if (spine2Bone == null) return;
 
             SkinnedMeshRenderer best = null;
+            int bestPriority = -1;
             int bestVerts = 0;
 
             foreach (var smr in GetComponentsInChildren<SkinnedMeshRenderer>(true))
@@ -115,9 +119,32 @@ namespace SkaterMod
                 Transform[] bones = smr.bones;
                 if (bones == null || Array.IndexOf(bones, spine2Bone) < 0) continue;
 
-                int vc = smr.sharedMesh.vertexCount;
-                if (vc > bestVerts)
+                string n = smr.gameObject.name;
+
+                // Explicitly skip limbs & gear that share the same armature
+                if (n.IndexOf("Glove", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    n.IndexOf("Arm", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    n.IndexOf("Hand", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    n.IndexOf("Leg", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    n.IndexOf("Skate", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    n.IndexOf("Blade", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    n.IndexOf("Neck", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    n.IndexOf("Groin", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    n.IndexOf("Head", StringComparison.OrdinalIgnoreCase) >= 0)
                 {
+                    continue;
+                }
+
+                int priority = 0;
+                if (string.Equals(n, "Torso", StringComparison.OrdinalIgnoreCase)) priority = 3;
+                else if (n.IndexOf("Torso", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                         n.IndexOf("Jersey", StringComparison.OrdinalIgnoreCase) >= 0) priority = 2;
+                else if (n.IndexOf("Body", StringComparison.OrdinalIgnoreCase) >= 0) priority = 1;
+
+                int vc = smr.sharedMesh.vertexCount;
+                if (priority > bestPriority || (priority == bestPriority && vc > bestVerts))
+                {
+                    bestPriority = priority;
                     bestVerts = vc;
                     best = smr;
                 }
@@ -125,7 +152,7 @@ namespace SkaterMod
 
             if (best == null)
             {
-                ModLogger.LogOnce("backplate_nosmr", "[BackPlate] No torso SkinnedMeshRenderer found; using curved fallback.");
+                ModLogger.LogOnce("backplate_nosmr", "[BackPlate] No Torso SkinnedMeshRenderer found; using curved fallback.");
                 return;
             }
 
@@ -151,10 +178,12 @@ namespace SkaterMod
 
             // Exact mapping from spine2Bone local space -> jerseySMR bind-pose mesh space
             spine2ToBindMesh = jerseyBindposes[spineIdx].inverse;
+            bindUnitScale = Mathf.Max(spine2ToBindMesh.MultiplyVector(Vector3.forward).magnitude, 0.0001f);
 
-            // Pre-filter triangles within torso radius of Spine2 so raycasts are sub-millisecond
+            // Pre-filter triangles within torso radius of Spine2 (scaled into bind-pose units)
             Vector3 torsoCenterBind = spine2ToBindMesh.MultiplyPoint3x4(Vector3.zero);
-            float maxRadiusSq = 0.65f * 0.65f;
+            float maxRadius = 0.65f * bindUnitScale;
+            float maxRadiusSq = maxRadius * maxRadius;
             int[] allTris = mesh.triangles;
             List<int> filtered = new List<int>(allTris.Length / 2);
 
@@ -174,6 +203,9 @@ namespace SkaterMod
 
             torsoTriangles = filtered.Count > 0 ? filtered.ToArray() : allTris;
             canSkinToJersey = torsoTriangles.Length >= 3;
+
+            ModLogger.LogOnce("backplate_bound_smr",
+                $"[BackPlate] Bound to '{jerseySMR.name}' (verts={jerseyVerts.Length}, tris={torsoTriangles.Length / 3}, bindScale={bindUnitScale:F4})");
         }
 
         private void AddPlate(string label, Transform sourceTransform, float maxWidth, float maxHeight)
@@ -240,6 +272,7 @@ namespace SkaterMod
         void LateUpdate()
         {
             int targetLayer = jerseySMR != null ? jerseySMR.gameObject.layer : gameObject.layer;
+            bool shouldShow = !ForceHidden && (jerseySMR == null || jerseySMR.enabled);
             bool anyUnbuilt = false;
 
             for (int i = 0; i < plates.Count; i++)
@@ -248,6 +281,14 @@ namespace SkaterMod
                 if (p.SourceRenderer != null && !p.SourceRenderer.forceRenderingOff)
                 {
                     p.SourceRenderer.forceRenderingOff = true;
+                }
+                if (p.OutputSkinnedRenderer != null && p.OutputSkinnedRenderer.enabled != shouldShow)
+                {
+                    p.OutputSkinnedRenderer.enabled = shouldShow;
+                }
+                if (p.FallbackRenderer != null && p.FallbackRenderer.enabled != shouldShow)
+                {
+                    p.FallbackRenderer.enabled = shouldShow;
                 }
                 if (p.OutputObject != null && p.OutputObject.layer != targetLayer)
                 {
@@ -259,7 +300,6 @@ namespace SkaterMod
                 }
             }
 
-            // Build immediately on the first frame TMP populates a cloned mesh, then throttle checks
             if (anyUnbuilt)
             {
                 TryRebuildAll(force: true);
@@ -562,9 +602,12 @@ namespace SkaterMod
             Vector3 rayOriginSpine = spinePos - dirSpine * 0.22f;
             Vector3 rayOriginBind = spine2ToBindMesh.MultiplyPoint3x4(rayOriginSpine);
             Vector3 rayEndBind = spine2ToBindMesh.MultiplyPoint3x4(rayOriginSpine + dirSpine * 0.65f);
-            Vector3 rayDirBind = (rayEndBind - rayOriginBind).normalized;
+            Vector3 rayVecBind = rayEndBind - rayOriginBind;
+            float maxRayDist = rayVecBind.magnitude;
+            Vector3 rayDirBind = maxRayDist > 1e-6f ? (rayVecBind / maxRayDist) : Vector3.forward;
 
-            float bestT = float.MaxValue;
+            float minRayDist = 1e-5f * bindUnitScale;
+            float bestT = maxRayDist;
             int hitI0 = -1, hitI1 = -1, hitI2 = -1;
             float hitU = 0f, hitV = 0f;
             Vector3 hitFaceNormal = -rayDirBind;
@@ -581,7 +624,7 @@ namespace SkaterMod
 
                 if (RayTriangleIntersect(rayOriginBind, rayDirBind, v0, v1, v2, out float dist, out float u, out float v))
                 {
-                    if (dist > 0.001f && dist < bestT)
+                    if (dist > minRayDist && dist < bestT)
                     {
                         Vector3 fn = Vector3.Cross(v1 - v0, v2 - v0);
                         if (fn.sqrMagnitude < 1e-10f) continue;
